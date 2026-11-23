@@ -201,6 +201,23 @@
 }
 
 .account-btn .caret { color: var(--color-text-3); }
+
+/* 顶栏更新提示：有新版本时显示下载图标 + 右上角红点 */
+.topbar-update {
+  position: relative;
+  color: var(--color-primary);
+}
+.topbar-update[hidden] { display: none; }
+.topbar-update::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-danger);
+}
 .account-btn .account-name { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 表格行内图标操作按钮 */

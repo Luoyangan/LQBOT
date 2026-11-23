@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LQBOT 管理后台</title>
+  <meta name="csrf-token" content="{{.CSRF}}">
+  <link rel="icon" href="/admin/static/img/favicon.svg?v={{.Version}}" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/static/css/tokens.css?v={{.Version}}">
+  <link rel="stylesheet" href="/admin/static/css/components.css?v={{.Version}}">
+  <link rel="stylesheet" href="/admin/static/css/layout.css?v={{.Version}}">
+  <script nonce="{{.Nonce}}">
+    // 外观预读：CSS 绘制前应用主题与外观档位，防闪烁（与 core/theme.js 保持同源约定）
+    (function () {
+      var el = document.documentElement;
+      var a = null;
+      try { a = JSON.parse(localStorage.getItem("lqbot.appearance") || "null"); } catch (e) { a = null; }
+      var mode = a && a.mode;
+      var sysDark = false;
+      try { sysDark = matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) { /* 忽略 */ }
+      var dark = mode === "dark" || (mode !== "light" && sysDark);
+      el.dataset.theme = dark ? "dark" : "light";
+      if (a) {
+        if (a.density) el.dataset.density = a.density;
+        if (a.radius) el.dataset.radius = a.radius;
+        if (a.sidebar) el.dataset.sidebar = a.sidebar;
+        if (a.brand) document.title = a.brand + " 管理后台";
+        var hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(a.primary || "") ? a.primary.slice(1) : "";
+        if (hex) {
+          if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+          if (dark && hex.toLowerCase() === "2f6fed") hex = "4d84f7";
+          var r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+          var to = dark ? 255 : 0, k = dark ? 0.16 : 0.14;
+          var mix = function (v) {
+            return Math.round(v + (to - v) * k).toString(16).padStart(2, "0");
+          };
+          el.style.setProperty("--color-primary", "#" + hex);
+          el.style.setProperty("--color-primary-hover", "#" + mix(r) + mix(g) + mix(b));
+          el.style.setProperty("--color-primary-text", (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.45 ? "#10141c" : "#ffffff");
+        }
+        if (a.codeFontSize) el.style.setProperty("--code-font-size", a.codeFontSize + "px");
+        // 自由配色：自定义颜色先落到根元素，避免首屏闪一下默认色
+        var colorMap = [
+          ["surfaceColor", "--color-surface"],
+          ["surfaceAltColor", "--color-surface-2"],
+          ["borderColor", "--color-border"],
+          ["textColor", "--color-text"],
+          ["textMutedColor", "--color-text-2"],
+          ["sidebarColor", "--sidebar-bg"],
+          ["topbarColor", "--topbar-bg"]
+        ];
+        for (var ci = 0; ci < colorMap.length; ci++) {
+          var ck = colorMap[ci][0], cv = a[ck];
+          if (typeof cv === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cv)) {
+            el.style.setProperty(colorMap[ci][1], cv);
+          }
+        }
+        if (a.shadow) el.dataset.shadow = a.shadow;
+        if (a.cardBorder === false) el.dataset.cardBorder = "off";
+        var sw = Number(a.sidebarWidth);
+        if (isFinite(sw) && sw >= 190 && sw <= 320) el.style.setProperty("--sidebar-width", sw + "px");
+        var cw = Number(a.contentWidth);
+        if (isFinite(cw) && cw >= 1100 && cw <= 2000) el.style.setProperty("--content-max", cw + "px");
+        // 背景：底色 + 背景图（用底色半透明遮罩实现不透明度，与 core/theme.js 的 bgLayers 一致）
+        var bgColor = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(a.bgColor || "") ? a.bgColor : "";
+        if (bgColor) el.style.setProperty("--app-bg-color", bgColor);
+        var bgImage = typeof a.bgImage === "string" ? a.bgImage.trim() : "";
+        // 素材库 raw 地址需要登录态，登录页取不到图；改走公开的外观背景端点（与 core/theme.js 一致）
+        var mediaBg = /^\/admin\/api\/media\/(\d+)\/raw$/.exec(bgImage);
+        if (mediaBg) bgImage = "/admin/api/appearance/background?v=" + mediaBg[1];
+        if (bgImage && /^(https?:\/\/|\/)[^\s"'()\\]+$/i.test(bgImage)) {
+          var base = (bgColor || (dark ? "#14171c" : "#f6f7f9")).replace("#", "");
+          if (base.length === 3) base = base[0] + base[0] + base[1] + base[1] + base[2] + base[2];
+          var br = parseInt(base.slice(0, 2), 16), bg = parseInt(base.slice(2, 4), 16), bb = parseInt(base.slice(4, 6), 16);
+          var op = Number(a.bgOpacity);
+          if (!isFinite(op)) op = 100;
+          op = Math.max(0, Math.min(100, op));
+          var overlay = "rgba(" + br + ", " + bg + ", " + bb + ", " + (Math.round((1 - op / 100) * 1000) / 1000) + ")";
+          el.style.setProperty("--app-bg-image", "linear-gradient(" + overlay + ", " + overlay + "), url(\"" + bgImage + "\")");
+        }
+      }
+    })();
+  </script>
+</head>
+<body data-state="{{.State}}" data-version="{{.Version}}">
+  <div id="app"><div class="boot-splash"><span class="spinner"></span>正在加载…</div></div>
+  <script nonce="{{.Nonce}}" type="module" src="/admin/static/js/core/main.js?v={{.Version}}"></script>
+</body>
+</html>

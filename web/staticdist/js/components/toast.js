@@ -1,0 +1,1 @@
+let e=null;function a(){return e||(e=document.createElement("div"),e.className="toast-region",document.body.appendChild(e)),e}function c(n,o="info",i=3e3){const t=document.createElement("div");t.className=`toast ${o}`,t.textContent=n,a().appendChild(t),setTimeout(()=>t.remove(),i)}export{c as toast};

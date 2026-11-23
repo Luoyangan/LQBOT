@@ -439,6 +439,13 @@ public class SettingsActivity extends Activity {
                 }
             }
         });
+        addActionButton(root, R.string.perm_data_saver, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // 流量节省/后台数据受限会直接掐断内核的出站连接，表现为「连接网关失败」
+                openBackgroundDataSettings();
+            }
+        });
         addActionButton(root, R.string.perm_overlay, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -600,6 +607,24 @@ public class SettingsActivity extends Activity {
         Intent intent = new Intent(this, BotService.class);
         intent.setAction(BotService.ACTION_CONFIGURE);
         startService(intent);
+    }
+
+    /** 打开本应用的「后台数据 / 流量节省」设置；系统没有该页时退回应用详情页。 */
+    private void openBackgroundDataSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            toast(R.string.perm_manual_hint);
+        }
     }
 
     private void requestOverlayPermission() {

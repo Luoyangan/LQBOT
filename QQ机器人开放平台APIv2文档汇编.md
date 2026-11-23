@@ -2,8 +2,8 @@
 
 > 来源：[QQ 机器人官方文档 - 开发文档 API v2](https://bot.q.qq.com/wiki/develop/api-v2/)  
 > 抓取范围：`https://bot.q.qq.com/wiki/develop/api-v2/` 及其下级全部页面（以站点 sitemap 为准）。  
-> 抓取日期：2026-11-03  
-> 页面数量：192  
+> 抓取日期：2026-11-21  
+> 页面数量：194  
 > 说明：本文档由官方页面内容自动汇编，保留原文结构与参数表；接口以官方最新文档为准。
 
 ## 目录
@@ -120,6 +120,7 @@
   - [互动事件响应](#page-9)
   - [获取机器人详情](#page-10)
   - [获取机器人频道列表](#page-11)
+  - [获取用户基本信息](#page-194)
   - [生成分享链接](#page-12)
   - [群聊分片上传完成](#page-13)
   - [群聊富媒体预上传](#page-14)
@@ -2047,8 +2048,12 @@ shard_id = (guild_id >> 22) % num_shards
 | 场景 | 有效期 | 每条消息可回复次数 |
 | --- | --- | --- |
 | 单聊 | 60 分钟 | 4 次 |
-| 群聊 | 5 分钟 | 5 次 |
+| 群聊 | 60 分钟 | 5 次（机器人开发者为群主或管理员时 50 次） |
 | 频道 | 5 分钟 | - |
+
+> 注：群消息的 `msg_id` 也可用于单聊消息接口（`POST /v2/users/{user_openid}/messages`）私聊回复该群消息的发送者，需用户与机器人为好友关系；有效期与回复次数按群消息规则计算，并与群内回复共用次数上限。
+>
+> 注：官方「消息收发概述」页面的被动消息表格尚未同步 20261117 变更（仍写 5 分钟 / 5 次），此处以更新日志为准。
 
 ##### 主动消息
 
@@ -8089,6 +8094,7 @@ application/json
 
 * [GET /users/@me](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/users_me.get.html) — 获取机器人详情
 * [GET /users/@me/guilds](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/users_me_guilds.get.html) — 获取机器人频道列表
+* [GET /v2/users/{user_openid}/info](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_info.get.html) — 获取用户基本信息
 
 ##### 用户/网关
 
@@ -8923,6 +8929,79 @@ GET /users/@me/guilds?limit=20
 ]
 ```
 
+<a id="page-194"></a>
+
+### 获取用户基本信息
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_info.get.html
+
+获取指定 openid 的用户信息。
+
+#### 请求
+
+##### 基础信息
+
+| 字段 | 值 |
+| --- | --- |
+| HTTP URL | /v2/users/{user_openid}/info |
+| HTTP Method | GET |
+| 接口频率限制 | 10 QPS |
+
+#### 路径参数
+
+| 名称 | 类型 | 必填 | 描述 |
+| --- | --- | --- | --- |
+| user_openid | string | 是 | |
+
+##### 请求示例
+
+**GET /v2/users/CADF012424CB537DDBC9950A90732538/info**
+
+```text
+GET /v2/users/CADF012424CB537DDBC9950A90732538/info
+```
+
+#### 响应
+
+##### 响应体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| union_openid | string | 跨应用关联用户openid，当绑定了3方应用时有效 |
+| username | string | 用户名 |
+| avatar | string | 用户头像原图 |
+| allow_proactive_msg | boolean | 是否接收主动推送。true: 接受主动推送 |
+
+> 本机注解：展示/存储用户头像时优先按 `https://q.qlogo.cn/qqapp/{AppID}/{user_openid}/640` 拼接，接口返回的 `avatar` 仅作兜底。
+
+#### 响应示例
+
+**用户没有开启主动消息返回**
+
+```json
+{
+  "username": "笑😊心❤️",
+  "allow_proactive_msg": false,
+  "avatar": "https://thirdqq.qlogo.cn/bqqthird?key=AwviarjcoNVXmyUAEwW0xtGErhFibuWOzWYdUST20wEvz18MYo293c78BvRFt2s5Is&kti=avZwqQAAAAI&s=640"
+}
+```
+
+**用户开启了主动消息返回**
+
+```json
+{
+  "username": "笑😊心❤️",
+  "allow_proactive_msg": true,
+  "avatar": "https://thirdqq.qlogo.cn/bqqthird?key=AwviarjcoNVXmyUAEwW0xtGErhFibuWOzWYdUST20wEvz18MYo293c78BvRFt2s5Is&kti=avZwqQAAAAI&s=640"
+}
+```
+
+##### 错误码
+
+| 错误码 | 描述 | 排查建议 |
+| --- | --- | --- |
+| 40184001 | 无好友关系 | 用户与机器人无好友关系，无法查询/发送消息 |
+
 <a id="page-12"></a>
 
 ### 生成分享链接
@@ -9576,6 +9655,7 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/info
 | group_class_text | string | 群分类 |
 | group_tags | []string | 群标签列表 |
 | group_member_num | integer | 群成员人数 |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 #### 响应示例
 
@@ -10041,7 +10121,8 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/members/7A3B9C1D5E2F4A6B8C0D1E3F
 
 向指定群发送消息。支持文本/Markdown/富媒体等类型，可附带内嵌键盘。 注意: 群消息不支持流式参数
 
-* 被动消息有效时间 **5 分钟**，每个消息最多回复 **5 次**
+* 被动消息有效时间 **60 分钟**，每个消息最多回复 **5 次**（机器人开发者为群主或管理员时 **50 次**）
+* 群消息支持通过单聊私聊回复：使用群消息的 `msg_id` 调用[发送单聊消息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)接口，可私聊回复该群消息的发送者，要求该用户与机器人为好友关系；有效时间按群消息计算，回复次数与群内回复共用同一个 `msg_id` 的上限
 * 主动消息频控规则
   * Bot 维度（发送方）：企业认证/个人身份证认证 **60/qpm**；未认证 **30/qpm**
   * 单关系维度（接收方）：**20/qpm**，每个群 1 天最多接收 **1000** 条
@@ -10070,7 +10151,7 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/members/7A3B9C1D5E2F4A6B8C0D1E3F
 | content | string | 否 | 文本内容。msg_type=0 时为全文 注意: 传了 markdown 后此字段必须为空 |
 | markdown | MessageMarkdown | 否 | Markdown 消息。msg_type=2 时必填 注意: 填写此字段后 content/ark 必须全为空 |
 | keyboard | Keyboard | 否 | 内嵌键盘。短形式只传 id，长形式传 content.rows |
-| msg_id | string | 否 | 被动回复的消息 ID。从 GROUP_AT_MESSAGE_CREATE 等事件的 d.id 获取，5 分钟内有效 |
+| msg_id | string | 否 | 被动回复的消息 ID。从 GROUP_AT_MESSAGE_CREATE 等事件的 d.id 获取，60 分钟内有效。也可用于单聊消息接口私聊回复群消息发送者（需好友关系，与群内回复共用次数上限） |
 | event_id | string | 否 | 被动回复的事件 ID。从事件最外层的id获取。与 msg_id 二选一，支持事件："INTERACTION_CREATE"、"GROUP_ADD_ROBOT"、"GROUP_MSG_RECEIVE" |
 | msg_seq | integer | 否 | 回复消息的序号，与 msg_id 联合使用，避免相同消息 id 回复重复发送，不填默认是 1。相同的 msg_id + msg_seq 重复发送会失败。 |
 | media | MediaInfo | 否 | 富媒体消息。msg_type=7 时填写，file_info 来自 /v2/groups/{group_openid}/files |
@@ -12085,6 +12166,9 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/files
 向指定用户发送私聊消息。
 
 * 被动消息有效时间 **60 分钟**，每个消息最多回复 **4 次**
+* 群消息私聊回复：`msg_id` 可传群消息的 ID，私聊回复该群消息的发送者
+  * 要求该用户与机器人为好友关系，且 `user_openid` 必须是该群消息的发送者
+  * 有效时间与回复次数按群消息规则计算（**60 分钟**、**5 次**；机器人开发者为该群群主或管理员时为 **50 次**），且与群内回复共用同一个 `msg_id` 的次数上限
 * 主动消息频控规则:
   * Bot 维度（发送方）：企业认证/个人身份证认证 **10/qps**；未认证 **5/qps** 且 **30/qpm**
   * 单关系维度（接收方）：**20/qpm**，每个好友 1 天最多接收 **1000** 条
@@ -12114,7 +12198,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/files
 | content | string | 否 | 文本内容。msg_type=0 时为全文 注意: 传了 markdown 后此字段必须为空 |
 | markdown | MessageMarkdown | 否 | Markdown 消息。msg_type=2 时必填 注意: 填写此字段后 content/ark 必须全为空 |
 | keyboard | Keyboard | 否 | 内嵌键盘。短形式只传 id，长形式传 content.rows |
-| msg_id | string | 否 | 被动回复的消息 ID。从 C2C_MESSAGE_CREATE 等事件的 d.id 获取，5 分钟内有效 |
+| msg_id | string | 否 | 被动回复的消息 ID。从 C2C_MESSAGE_CREATE 等事件的 d.id 获取，60 分钟内有效。也可传 GROUP_AT_MESSAGE_CREATE、GROUP_MESSAGE_CREATE 事件的 d.id，私聊回复该群消息的发送者，要求为好友关系，有效时间与次数按群消息规则计算 |
 | event_id | string | 否 | 被动回复的事件 ID。从事件最外层的id获取。与 msg_id 二选一，支持事件："INTERACTION_CREATE"、"C2C_MSG_RECEIVE"、"FRIEND_ADD" |
 | msg_seq | integer | 否 | 回复消息的序号，与 msg_id 联合使用，避免相同消息 id 回复重复发送，不填默认是 1。相同的 msg_id + msg_seq 重复发送会失败。 |
 | media | MediaInfo | 否 | 富媒体消息。msg_type=7 时填写，file_info 来自 /v2/users/{user_openid}/files |
@@ -12623,6 +12707,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | --- | --- | --- |
 | id | string | 用户唯一标识（OpenID 格式） |
 | username | string | 用户昵称 |
+| avatar | string | 用户头像 URL |
 | bot | boolean | 是否为机器人 |
 | union_openid | string | 跨应用统一用户 OpenID（可能为空） |
 | union_user_account | string | 跨应用统一用户账号（可能为空） |
@@ -13089,6 +13174,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | timestamp | integer | 加入时间戳（Unix 秒） |
 | group_openid | string | 群 OpenID |
 | op_member_openid | string | 操作添加机器人进群的群成员 OpenID |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 ##### 事件示例
 
@@ -13132,6 +13218,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | mentions | [] User | 消息中@的用户列表（不含@机器人自身） |
 | ark_data | ARKData | 结构化卡片消息数据 |
 | msg_elements | [] MsgElement | 消息元素列表 |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 **User**
 
@@ -13139,12 +13226,14 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | --- | --- | --- |
 | id | string | 用户唯一标识（OpenID 格式） |
 | username | string | 用户昵称 |
+| avatar | string | 用户头像 URL |
 | bot | boolean | 是否为机器人 |
 | union_openid | string | 跨应用统一用户 OpenID（可能为空） |
 | union_user_account | string | 跨应用统一用户账号（可能为空） |
 | user_openid | string | 用户 OpenID（单聊场景使用） |
 | member_openid | string | 群成员 OpenID（群聊场景使用） |
 | member_role | string | 群内角色。member=普通成员, admin=管理员, owner=群主 |
+| member_nickname | string | 群场景：用户在群内的昵称 |
 
 **MessageScene**
 
@@ -13305,6 +13394,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | timestamp | integer | 移除时间戳（Unix 秒） |
 | group_openid | string | 群 OpenID |
 | op_member_openid | string | 操作移除机器人退群的群成员 OpenID |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 ##### 事件示例
 
@@ -13448,6 +13538,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | timestamp | integer | 事件时间戳（Unix 秒） |
 | group_openid | string | 群 OpenID |
 | member_openid | string | 新加入成员的 OpenID |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 ##### 事件示例
 
@@ -13484,6 +13575,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | group_openid | string | 群 OpenID |
 | member_openid | string | 退出成员的 OpenID |
 | user_openid | string | 退出成员的用户 OpenID（可能为空） |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 ##### 事件示例
 
@@ -13528,6 +13620,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | mentions | [] User | 消息中@的用户列表 |
 | ark_data | ARKData | 结构化卡片消息数据 |
 | msg_elements | [] MsgElement | 消息元素列表 |
+| union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
 
 **User**
 
@@ -13535,12 +13628,14 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | --- | --- | --- |
 | id | string | 用户唯一标识（OpenID 格式） |
 | username | string | 用户昵称 |
+| avatar | string | 用户头像 URL |
 | bot | boolean | 是否为机器人 |
 | union_openid | string | 跨应用统一用户 OpenID（可能为空） |
 | union_user_account | string | 跨应用统一用户账号（可能为空） |
 | user_openid | string | 用户 OpenID（单聊场景使用） |
 | member_openid | string | 群成员 OpenID（群聊场景使用） |
 | member_role | string | 群内角色。member=普通成员, admin=管理员, owner=群主 |
+| member_nickname | string | 群场景：用户在群内的昵称 |
 
 **MessageScene**
 
@@ -14189,6 +14284,26 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 ### 变更记录
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/changelog.html
+
+#### 20261117
+
+##### 新增
+
+* **群消息私聊回复**：群消息的 `msg_id` 可用于发送单聊消息接口（`POST /v2/users/{user_openid}/messages`），私聊回复该群消息的发送者，要求该用户与机器人为好友关系。有效期与回复次数按群消息规则计算，且与群内回复共用次数上限。
+* **群消息被动回复次数**：机器人开发者（机器人账号的管理员）为群主或管理员时，该群每条消息的被动回复次数上限由 5 次提升至 50 次（群内回复与私聊回复均适用）。
+
+##### 优化
+
+* **群消息被动回复有效期**：由 5 分钟延长至 60 分钟（群内回复与私聊回复均适用）。
+
+#### 20261116
+
+##### 新增
+
+* **获取用户基本信息（`GET /v2/users/{user_openid}/info`）**：新增获取用户基本信息接口。
+* **单聊消息**：下发事件中增加消息发送者的昵称、头像。
+* **群聊消息**：下发事件中增加 `member_nickname`（群内昵称）字段及头像。
+* **群统一标识**：获取群基本信息接口，以及机器人进群、退群、群成员增减、群消息等事件新增 `union_group_openid` 字段，支持跨应用关联群 openid（当绑定了3方应用时有效）。
 
 #### 20261028
 
