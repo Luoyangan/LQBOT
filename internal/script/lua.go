@@ -12,7 +12,7 @@ import (
 //   - 仅开放 base/string/table/math 库，禁 os/io/debug/package/coroutine；
 //   - 移除 base 库中的 dofile/loadfile/print/load/loadstring；
 //   - 通过 SetContext 逐指令超时中断（官方支持机制）。
-func runLua(code string, env map[string]any, timeout time.Duration) (map[string]any, error) {
+func runLua(code string, env map[string]any, timeout time.Duration, host map[string]HostFunc) (map[string]any, error) {
 	L := lua.NewState(lua.Options{SkipOpenLibs: true})
 	defer L.Close()
 
@@ -36,6 +36,25 @@ func runLua(code string, env map[string]any, timeout time.Duration) (map[string]
 		L.SetField(envTbl, k, toLua(L, v))
 	}
 	L.SetGlobal("env", envTbl)
+
+	// 注入宿主能力函数：Lua 中直接以全局函数调用，参数转为 Go 原生类型，错误以 Lua 异常抛回。
+	for name, hf := range host {
+		fn := hf
+		L.SetGlobal(name, L.NewFunction(func(L *lua.LState) int {
+			n := L.GetTop()
+			args := make([]any, 0, n)
+			for i := 1; i <= n; i++ {
+				args = append(args, luaToGo(L.Get(i)))
+			}
+			res, err := fn(args...)
+			if err != nil {
+				L.RaiseError("%s", err.Error())
+				return 0
+			}
+			L.Push(toLua(L, res))
+			return 1
+		}))
+	}
 
 	if err := L.DoString(code); err != nil {
 		if ctx.Err() != nil {

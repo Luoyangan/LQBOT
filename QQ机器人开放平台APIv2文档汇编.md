@@ -2,8 +2,8 @@
 
 > 来源：[QQ 机器人官方文档 - 开发文档 API v2](https://bot.q.qq.com/wiki/develop/api-v2/)  
 > 抓取范围：`https://bot.q.qq.com/wiki/develop/api-v2/` 及其下级全部页面（以站点 sitemap 为准）。  
-> 抓取日期：2026-11-21  
-> 页面数量：194  
+> 抓取日期：2026-12-26（最近核对，官方变更记录新增 20261223、20261225）  
+> 页面数量：199  
 > 说明：本文档由官方页面内容自动汇编，保留原文结构与参数表；接口以官方最新文档为准。
 
 ## 目录
@@ -43,10 +43,10 @@
   - [接口权限对象](#page-105)
   - [发送机器人在频道接口权限的授权链接](#page-104)
   - [删除子频道公告（2022年3月15日后废弃）](#page-107)
-  - [删除频道公告](#page-106)
+  - [删除频道公告【已下线】](#page-106)
   - [公告对象(Announces)](#page-109)
   - [创建子频道公告（2022年3月15日后废弃）](#page-113)
-  - [创建频道公告](#page-110)
+  - [创建频道公告【已下线】](#page-110)
   - [音频控制](#page-112)
   - [机器人下麦](#page-111)
   - [语音对象](#page-114)
@@ -62,12 +62,12 @@
   - [获取精华消息](#page-122)
   - [精华消息对象(PinsMessage)](#page-126)
   - [添加精华消息](#page-125)
-  - [删除日程](#page-127)
-  - [获取日程详情](#page-129)
-  - [获取频道日程列表](#page-130)
+  - [删除日程【已下线】](#page-127)
+  - [获取日程详情【已下线】](#page-129)
+  - [获取频道日程列表【已下线】](#page-130)
   - [日程对象(Schedule)](#page-128)
-  - [修改日程](#page-132)
-  - [创建日程](#page-131)
+  - [修改日程【已下线】](#page-132)
+  - [创建日程【已下线】](#page-131)
   - [子频道对象(Channel)](#page-133)
   - [频道对象(Guild)](#page-135)
   - [用户对象(User)（server-inter/channel/manage/user/model.html）](#page-136)
@@ -129,6 +129,7 @@
   - [获取机器人群内状态](#page-17)
   - [群聊富媒体上传](#page-18)
   - [获取群基本信息](#page-19)
+  - [查询群公告列表](#page-195)
   - [入群申请列表拉取](#page-20)
   - [群黑名单查询](#page-21)
   - [群黑名单操作](#page-23)
@@ -170,12 +171,16 @@
   - [机器人加入群聊](#page-57)
   - [群@机器人消息](#page-60)
   - [机器人退出群聊](#page-58)
+  - [机器人主动消息开关变更](#page-196)
+  - [机器人接收消息范围变更](#page-197)
+  - [机器人管理员权限变更](#page-198)
   - [用户申请加群事件](#page-62)
   - [群成员加入](#page-59)
   - [群成员退出](#page-61)
+  - [群成员角色变更](#page-199)
   - [群消息（全量模式）](#page-63)
-  - [群聊消息接收开启](#page-66)
-  - [群聊消息接收关闭](#page-64)
+  - [群聊消息接收开启【已下线】](#page-66)
+  - [群聊消息接收关闭【已下线】](#page-64)
   - [频道创建](#page-65)
   - [频道解散](#page-67)
   - [频道更新](#page-68)
@@ -453,6 +458,46 @@ API 调用成功时，响应体直接返回业务数据；调用失败时，响�
 
 如果开发者有无法自行定位的问题，需要找平台协助时，可提取该 ID 提交给平台方，方便查询相关日志。
 
+#### 错误处理与重试策略
+
+调用失败时，请依据响应体中的 `err_code` 判断错误类型，不要依据 `message` 判断（它可能随时调整）。只有以下错误可以重试，其它错误均不能重试。
+
+##### 可以重试
+
+| 错误码 | 说明 | 重试方式 |
+| --- | --- | --- |
+| 50000000~59999999 | 服务端内部错误 | 采用指数退避（如 1s、2s、4s…）加随机抖动，并限制总重试次数 |
+| 40011027 | AccessToken 无效或过期 | 重新调用 [获取 access_token](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html) 接口获取新的凭证后再重试 |
+
+注意
+
+「可重试」不等于无限重试。请始终设置总重试次数上限，并使用指数退避加随机抖动，避免重试风暴。
+
+##### 处罚策略
+
+对于开发者无限重试等异常调用，平台将会对该机器人暂停使用该接口能力的处理。请遵循上述重试策略，合理控制重试次数与调用频率。
+
+##### 不要重试
+
+除上述错误码外，其它错误均不能重试。请根据 `message` 修正请求参数或业务状态后再发起新的请求。
+
+##### 重点错误场景处理
+
+| 错误码 | 场景 | 处理建议 |
+| --- | --- | --- |
+| 40011028、40054004、40034101、40011036 | 资源不存在、无好友关系、机器人非群成员、Query 参数 `user_id` 无效 | 说明本地缓存的关系链已失效。请清除本地的关系链数据（用户/群/成员 `openid` 映射、好友关系、群成员关系），并停止继续向该对象发送消息；待关系重新建立后再恢复发送。此类错误不能通过重试解决 |
+| 40034145、40034146 | 主动消息达到单用户/单群每日 1000 条上限 | 检查回复场景是否正常：确认 `msg_id` / `event_id` 是否来自被动回复事件、`msg_seq` 是否复用，排查是否因异常重试导致重复发送。不要通过重试绕过上限，应降低发送频率或改为被动回复 |
+| 40054013 | 用户拒收 | 用户已关闭主动消息推送，请停止发送；不要重试，可引导用户重新开启推送 |
+| 40034105 | 群聊主动消息开关未开 | 需群主或管理员在群机器人资料卡中打开「机器人主动在群聊内发言」开关，或改用被动回复；开关未打开前不要重试 |
+
+##### 重试时的幂等要求
+
+重试发送消息类接口时，请复用同一个 `msg_id` 与 `msg_seq`。平台按 `msg_id + msg_seq` 去重，相同组合的重复请求不会发出第二条消息；若改用新值，则会真正发出多条消息。
+
+相关文档
+
+WebSocket 连接的断线重连规则与 HTTP 接口不同，详见 [WebSocket 错误码](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/event-emit/websocket.html#websocket-错误码)。
+
 #### OpenAPI 错误码
 
 错误码分为两部分：
@@ -487,7 +532,7 @@ API 调用成功时，响应体直接返回业务数据；调用失败时，响�
 | 11282 | ErrorCheckAdminNotPass 检查是否是管理员未通过，该接口需要管理员权限，但是用户在添加机器人的时候并未授予该权限，属于逻辑错误，可以提示用户进行授权 |
 | 11251 | ErrorWrongAppid 参数中的 appid 错误，开发者填的 token 错误，appid 无法识别 |
 | 11252 | ErrorCheckAppPrivilegeFailed 检查应用权限失败，系统错误，一般重试一次会好，最多只能重试一次 |
-| 11253 | ErrorCheckAppPrivilegeNotPass 检查应用权限不通过，该机器人应用未获得调用该接口的权限，需要向平台申请 |
+| 11253 | ErrorCheckAppPrivilegeNotPass 应用无接口访问权限 |
 | 11254 | ErrorInterfaceForbidden 应用接口被封禁，该机器人虽然获得了该接口权限，但是被封禁了 |
 | 11261 | ErrorWrongAppid 参数中缺少 appid，同 11251 |
 | 11262 | ErrorCheckRobot 当前接口不支持使用机器人 Bot Token 调用 |
@@ -722,6 +767,295 @@ API 调用成功时，响应体直接返回业务数据；调用失败时，响�
 | 1100499 | 其他错误 |
 | 3000000~3999999 | 编辑消息错误 |
 | 3300006 | 安全打击 |
+
+#### 最新业务错误码
+
+以下为当前有效的 OpenAPI `err_code` 与 `message`。是否需要重试见上文「错误处理与重试策略」。
+
+| err_code | message |
+| --- | --- |
+| 40011000 | 请求参数错误 |
+| 40011001 | 请求方法非法 |
+| 40011002 | 不支持的调用 |
+| 40011003 | 请求过快 |
+| 40011004 | 请求异常 |
+| 40011005 | 请求头Authorization参数格式错误 |
+| 40011006 | 请求被主动取消 |
+| 40011007 | 请求协议解析失败，请检查请求字段填写。参考文档：https://bot.q.qq.com/wiki/develop/api-v2/ |
+| 40011008 | 激励广告能力暂未开放 |
+| 40011020 | 请求参数Appid错误 |
+| 40011021 | 请求参数无效 |
+| 40011022 | 请求参数不支持 |
+| 40011023 | 链路超时，建议链路超时大于5秒 |
+| 40011024 | 请求数据过大，读取超时 |
+| 40011025 | 请求读取异常 |
+| 40011026 | 鉴权失败，机器人非群成员 |
+| 40011027 | AccessToken无效或过期 |
+| 40011028 | 请求的资源不存在(用户/群已注销) |
+| 40011029 | 固定Token已禁用，请使用AccessToken鉴权，参考文档：https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/api-use.html |
+| 40011030 | 机器人不是群管理员 |
+| 40011031 | 机器人状态异常 |
+| 40011032 | 请求参数无效 |
+| 40011033 | 用户处于未成年人模式，暂不支持该操作 |
+| 40011034 | 链路校验失败 |
+| 40011035 | Authorization登录态类型必须为QQBot |
+| 40011036 | 请求Query参数无效 |
+| 40011037 | 服务商凭证校验失败，请检查 Partner Token 与 X-Partner-Client-ID 是否正确 |
+| 40011038 | 无权操作该机器人，请确认机器人属于当前开发者账号 |
+| 40011039 | 无权限执行该操作，需要平台超管权限 |
+| 40011040 | 请求参数错误，请检查后重试 |
+| 40012001 | 鉴权失败 |
+| 40012002 | Token错误 |
+| 40012004 | 沙箱环境不能访问此资源 |
+| 40012005 | 无管理员权限 |
+| 40012006 | 用户未授权机器人调用该接口 |
+| 40012007 | 互动应用鉴权失败 |
+| 40012008 | 机器人被封禁或者已下线 |
+| 40012009 | 频道未授权机器人调用该接口，请在频道内开启对应接口权限 |
+| 40012010 | 应用无接口访问权限 |
+| 40012011 | 互动应用接口权限被封禁 |
+| 40022001 | 频道不存在 |
+| 40023001 | 接口调用超过频率限制 |
+| 40023002 | 接口访问源IP不在白名单 |
+| 40023003 | 请求来源网络不允许访问该接口 |
+| 40031001 | 请求繁忙，请稍后重试 |
+| 40031002 | 该用户已观看过此广告 |
+| 40032001 | 广告请求参数有误 |
+| 40034001 | 富媒体文件下载失败 |
+| 40034002 | 富媒体文件格式不支持 |
+| 40034003 | 富媒体文件上传超时 |
+| 40034004 | 富媒体信息转存失败，请重试 |
+| 40034005 | 回复消息msg_id已过期 |
+| 40034006 | 消息内容违规 |
+| 40034007 | markdown 参数个数超限 |
+| 40034008 | markdown 参数有空值 |
+| 40034009 | markdown 参数有换行符 |
+| 40034010 | 模版参数中不能含有 markdown 语法 |
+| 40034011 | 无效 markdown content |
+| 40034012 | 不允许发送原生 markdown |
+| 40034013 | markdown 只能原生语法或者模版二选一 |
+| 40034014 | 消息被查重，请修改msgseq取值 |
+| 40034015 | 请求参数strem.id无效 |
+| 40034016 | 流式消息msgtype不同 |
+| 40034017 | 流式消息md分片需要\n结束 |
+| 40034018 | 流式消息已经结束，不能继续发送 |
+| 40034019 | 流式引导已经结束，不能继续发送 |
+| 40034020 | 同一流式消息发送超过时间限制 |
+| 40034021 | 其它流式消息发送中 |
+| 40034022 | 已经开启新流式消息 |
+| 40034023 | 消息发送失败, 富媒体转存失败 |
+| 40034024 | 请求参数msg_id无效或越权 |
+| 40034025 | 请求参数event_id无效 |
+| 40034026 | 请求参数event_id已过期 |
+| 40034027 | 请求参数event_id对应事件不能回复消息 |
+| 40034028 | 请求参数不允许包含url |
+| 40034029 | 请求错误，内联键盘行/列超限 |
+| 40034030 | 消息content字段不能为空 |
+| 40034031 | 消息发送失败，回复的msg_id被限制回复. |
+| 40034032 | 请求参数file_info无效 |
+| 40034033 | 请求参数msg_type无效 |
+| 40034034 | 用户今日广告次数已达上限 |
+| 40034035 | 消息发送失败，单聊主动消息需要用户在机器人资料卡中打开"允许主动发消息"开关 |
+| 40034036 | 消息发送失败，回复的msgid已经过期,不能回复 |
+| 40034100 | 消息发送失败，主动消息发送超过频控限制 |
+| 40034101 | 消息发送失败，机器人非群成员 |
+| 40034102 | 消息发送失败，用户已经关闭主动消息推送 |
+| 40034103 | 消息发送失败, 不允许发送url |
+| 40034105 | 消息发送失败，群聊主动消息需要群主在群机器人资料卡中打开"机器人主动在群聊内发言"开关 |
+| 40034106 | 请求参数有错误 |
+| 40034107 | 请求参数有错误 |
+| 40034108 | 请求参数有错误 |
+| 40034109 | 请求参数有错误 |
+| 40034110 | 请求参数有错误 |
+| 40034111 | 主动消息不能在00:00:00 - 05:59:59 推送 |
+| 40034112 | 频道不存在 |
+| 40034113 | 消息发送失败，@次数超限 |
+| 40034114 | 消息发送失败，无权在当前子频道发送消息 |
+| 40034115 | 消息发送失败，频道禁言中 |
+| 40034116 | 消息发送失败，消息过长 |
+| 40034117 | 消息发送失败 |
+| 40034119 | 消息发送失败, 请求参数错误 |
+| 40034120 | 消息提交安全审核成功 |
+| 40034122 | 消息发送失败，召回消息已达区间上限 |
+| 40034123 | 消息发送失败，不支持召回消息 |
+| 40034124 | markdown消息参数错误 |
+| 40034125 | 请求参数keyboard.id不存在 |
+| 40034126 | 消息发送失败，无ark模板权限 |
+| 40034127 | 消息发送失败，无markdown模板权限 |
+| 40034128 | 回复消息失败，被动回复时间或者次数超过限制 |
+| 40034130 | 子频道主动消息数限频 |
+| 40034131 | 私信主动消息数限频 |
+| 40034132 | 不允许在此子频道发主动消息 |
+| 40034133 | 消息发送超过频率限制 |
+| 40034134 | 不允许在此频道发主动消息 |
+| 40034135 | 消息内容不能为空 |
+| 40034136 | 发送失败，重复消息 |
+| 40034137 | 消息发送失败，私信不存在 |
+| 40034138 | 消息发送失败，引用消息越权 |
+| 40034139 | 消息发送失败，推送消息数量达到频道上限 |
+| 40034140 | 订阅消息发送次数超过限制 |
+| 40034141 | 图片转存失败，请重试 |
+| 40034142 | 消息发送失败，@全体成员次数超限 |
+| 40034143 | 消息发送失败，@全体成员需要管理员权限 |
+| 40034144 | 消息发送失败，开发者未授权@全体成员 |
+| 40034145 | 消息发送失败，主动消息达到单用户每日发送上限条 |
+| 40034146 | 消息发送失败，主动消息达到单群每日发送上限条 |
+| 40054002 | 消息发送失败, 机器人被禁言 |
+| 40054003 | 消息发送失败, 机器人不是群成员 |
+| 40054004 | 消息发送失败, 无好友关系 |
+| 40054005 | 消息被去重，请检查请求msgseq |
+| 40054006 | 消息发送失败, 验证好友关系失败,请重试 |
+| 40054007 | 消息发送失败, 长度超长 |
+| 40054008 | 消息发送失败, 群禁言 |
+| 40054009 | 消息发送失败, 无@all权限 |
+| 40054010 | 消息发送失败, 不允许发送url |
+| 40054011 | 消息发送失败, arkjson不合法 |
+| 40054012 | 消息发送失败 |
+| 40054013 | 消息发送失败, 用户拒收 |
+| 40054014 | 流式消息分片过长，请拆分发送 |
+| 40054015 | 流式消息分片数超限 |
+| 40054016 | 消息发送失败，机器人已经下线 |
+| 40054017 | 消息发送失败，消息内容被拦截 |
+| 40054018 | 消息发送失败，消息过长或异常 |
+| 40061001 | 请求参数无效 |
+| 40061002 | 请求参数msgid无效 |
+| 40062003 | 无操作权限 |
+| 40064004 | 已经超出消息撤回时限 |
+| 40064005 | 操作过于频繁 |
+| 40064007 | 操作失败, 机器人已经关闭撤回权限 |
+| 40064008 | 操作失败，群主未授权机器人撤回他人消息 |
+| 40064009 | 操作失败，消息已被其他成员撤回 |
+| 40064010 | 操作失败，消息已被本机器人撤回 |
+| 40064011 | 消息已经被其他人撤回 |
+| 40071001 | GroupOpenID无效 |
+| 40071002 | UinOpenID无效 |
+| 40073001 | 主动消息超过频率限制 |
+| 40073003 | 消息发送成功，设置群待办失败 |
+| 40073004 | 主动消息失败, 无权限 |
+| 40083001 | 图片转存失败, 原始图片下载失败 |
+| 40083002 | 图片转存失败, 原始图片上传失败 |
+| 40093003 | 群文件超过上限 |
+| 40093004 | 上传内容违规 |
+| 40093005 | 仅允许群主和管理员上传文件 |
+| 40093006 | 请求参数错误 |
+| 40093007 | 富媒体文件下载失败 |
+| 40093008 | 音频转换失败 |
+| 40093009 | 音频文件为空 |
+| 40093010 | 上传URL错误 |
+| 40093011 | 上传文件大小超过限制 |
+| 40093013 | 上传音频时长超过限制 |
+| 40093014 | 音频转换超时，请压缩后发送 |
+| 40103001 | 查询的成员不在群中 |
+| 40103002 | 请求错误，无效的member_id |
+| 40103003 | 群不可用 |
+| 40103004 | 目标成员为机器人/群主/管理员，不允许被禁言或解除禁言 |
+| 40103005 | 申请已经被处理 |
+| 40103006 | 操作失败，无权限 |
+| 40103007 | 无效或已过期的审批令牌 |
+| 40103008 | 审批失败，当前群成员已达上限 |
+| 40103009 | 请求参数无效 |
+| 40103010 | 黑名单操作参数无效 |
+| 40103011 | 操作失败, 机器人已经关闭操作权限 |
+| 40103012 | 操作失败, 群主已经关闭操作权限 |
+| 40104001 | 成员不在群中 |
+| 40104002 | 机器人或操作者自身不可被移除 |
+| 40104003 | 审批策略不存在 |
+| 40104004 | member_openid 参数无效 |
+| 40111001 | 流式消息已下发内容前缀不可修改 |
+| 40111002 | 分片索引错误：同一 stream_msg_id 下 index 必须递增 |
+| 40111003 | 请求错误，参数不能为空 |
+| 40113001 | 请求参数stream_msg_id不存在 |
+| 40113002 | 请求参数index需要递增 |
+| 40113003 | 已经提交的消息内容不可修改 |
+| 40113004 | 消息分片发送过快 |
+| 40121001 | 呀来晚了，数据已被删除 |
+| 40121002 | 帖子审核中，请稍后查看 |
+| 40121003 | 无访问权限 |
+| 40121004 | 帖子已经不存在 |
+| 40121005 | 请求参数thread_id无效 |
+| 40131001 | 请求参数错误 |
+| 40131002 | 请求参数错误 |
+| 40131003 | 请求参数错误：身份组不存在 |
+| 40133001 | 无权限操作该身份组成员 |
+| 40134001 | 操作被安全策略拦截 |
+| 40134002 | 被操作用户不在频道内 |
+| 40134003 | 身份组成员数已达上限 |
+| 40134004 | 管理员身份组成员数已达上限 |
+| 40134005 | 子频道管理员人数已达上限 |
+| 40151001 | 请求参数无效 |
+| 40151002 | 接收方 ID 无效 |
+| 40153001 | 操作者不是来源频道成员 |
+| 40153002 | 账号已被取消频道资格，无法创建私信 |
+| 40153003 | 无创建私信权限 |
+| 40154001 | 接收者不是来源频道成员 |
+| 40154002 | 接收者已关闭私信功能 |
+| 40154003 | 创建私信失败，用户拒收 |
+| 40154004 | 当前频道不允许创建私信 |
+| 40154005 | 安全检查不通过 |
+| 40154006 | 私信创建次数超过限制，请稍后重试 |
+| 40154007 | 不是私信会话成员 |
+| 40154008 | 接收者与发起者不在同一频道 |
+| 40161001 | 请求参数无效 |
+| 40161002 | 请求参数 user_ids 数量超过限制（最多 50 个） |
+| 40161003 | 请求参数校验失败 |
+| 40163001 | 鉴权失败，非群成员无查询权限 |
+| 40163002 | 鉴权失败，获取机器人身份失败 |
+| 40164001 | 私密子频道关联人数已达上限 |
+| 40181001 | 查询失败，user_openid已经无效 |
+| 40184001 | 无好友关系 |
+| 50011001 | 系统超时 |
+| 50011003 | 系统异常 |
+| 50011004 | 沙箱环境检查异常 |
+| 50012001 | 检查管理权限异常 |
+| 50012002 | 互动应用鉴权异常 |
+| 50015001 | 系统繁忙，请稍后重试 |
+| 50015002 | 系统繁忙，请稍后重试 |
+| 50015003 | 系统繁忙，请稍后重试 |
+| 50015004 | 系统繁忙，请稍后重试 |
+| 50015005 | 系统繁忙，请稍后重试 |
+| 50015006 | 系统繁忙，请稍后重试 |
+| 50015007 | 系统繁忙，请稍后重试 |
+| 50015008 | 系统繁忙，请稍后重试 |
+| 50015009 | 系统繁忙，请稍后重试 |
+| 50015010 | 系统繁忙，请稍后重试 |
+| 50015011 | 系统繁忙，请稍后重试 |
+| 50015012 | 系统繁忙，请稍后重试 |
+| 50015013 | 系统繁忙，请稍后重试 |
+| 50015014 | 系统繁忙，请稍后重试 |
+| 50015015 | 系统繁忙，请稍后重试 |
+| 50015016 | 系统繁忙，请稍后重试 |
+| 50015017 | 系统繁忙，请稍后重试 |
+| 50015018 | 系统繁忙，请稍后重试 |
+| 50015019 | 系统繁忙，请稍后重试 |
+| 50015020 | 系统繁忙，请稍后重试 |
+| 50015021 | 系统繁忙，请稍后重试 |
+| 50015022 | 系统繁忙，请稍后重试 |
+| 50015023 | 系统繁忙，请稍后重试 |
+| 50015024 | 系统繁忙，请稍后重试 |
+| 50015025 | 系统繁忙，请稍后重试 |
+| 50015026 | 系统繁忙，请稍后重试 |
+| 50035001 | 消息发送异常，请稍后重试 |
+| 50035002 | 查询频道信息失败，请稍后重试 |
+| 50035003 | 消息发送异常，请稍后重试 |
+| 50035004 | 图片处理异常，请稍后重试 |
+| 50035005 | 消息发送异常，请稍后重试 |
+| 50035006 | 消息发送异常，请稍后重试 |
+| 50055001 | 消息发送异常，请稍后重试 |
+| 50055002 | 消息发送异常，请稍后重试 |
+| 50055003 | 消息发送异常，请稍后重试 |
+| 50055006 | ARK消息发送异常，请稍后重试 |
+| 50055007 | 流式消息分片发送失败，请重试 |
+| 50065001 | 消息撤回失败,请稍后重试 |
+| 50095001 | 文件上传失败，请重试 |
+| 50105001 | 查询失败 |
+| 50105002 | 处理失败，请稍后重试 |
+| 50135001 | 系统繁忙，请稍后重试 |
+| 50155001 | 系统繁忙，请稍后重试 |
+| 50155002 | 系统繁忙，请稍后重试 |
+| 50165001 | 系统繁忙，请稍后重试 |
+| 50165002 | 系统繁忙，请稍后重试 |
+| 50165003 | 系统繁忙，请稍后重试 |
+| 50165004 | 系统繁忙，请稍后重试 |
 
 <a id="page-78"></a>
 
@@ -1188,8 +1522,7 @@ GROUP_AND_C2C_EVENT (1 << 25)
   - GROUP_AT_MESSAGE_CREATE // 用户在群里@机器人时收到的消息
   - GROUP_ADD_ROBOT         // 机器人被添加到群聊
   - GROUP_DEL_ROBOT         // 机器人被移出群聊
-  - GROUP_MSG_REJECT        // 群管理员主动在机器人资料页操作关闭通知
-  - GROUP_MSG_RECEIVE       // 群管理员主动在机器人资料页操作开启通知
+  - GROUP_BOT_RECV_SCOPE_CHANGE // 机器人接收消息范围变更
 
 INTERACTION (1 << 26)
   - INTERACTION_CREATE     // 互动事件创建时
@@ -1633,8 +1966,7 @@ GROUP_AND_C2C_EVENT (1 << 25)
   - GROUP_AT_MESSAGE_CREATE // 用户在群里@机器人时收到的消息
   - GROUP_ADD_ROBOT         // 机器人被添加到群聊
   - GROUP_DEL_ROBOT         // 机器人被移出群聊
-  - GROUP_MSG_REJECT        // 群管理员主动在机器人资料页操作关闭通知
-  - GROUP_MSG_RECEIVE       // 群管理员主动在机器人资料页操作开启通知
+  - GROUP_BOT_RECV_SCOPE_CHANGE // 机器人接收消息范围变更
 
 INTERACTION (1 << 26)
   - INTERACTION_CREATE     // 互动事件创建时
@@ -3969,9 +4301,13 @@ DELETE /channels/123456/announces/112233
 
 <a id="page-106"></a>
 
-### 删除频道公告
+### 删除频道公告【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/announces/delete_guild_announces.html
+
+注意
+
+该接口已下线，以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -4090,9 +4426,13 @@ application/json
 
 <a id="page-110"></a>
 
-### 创建频道公告
+### 创建频道公告【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/announces/post_guild_announces.html
+
+注意
+
+该接口已下线，以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -5337,9 +5677,13 @@ PUT /channels/123456/pins/112233
 
 <a id="page-127"></a>
 
-### 删除日程
+### 删除日程【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/schedule/delete_schedule.html
+
+注意
+
+该接口已下线（官方变更记录 20261223），以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -5377,9 +5721,13 @@ DELETE /channels/123456/schedules/112233
 
 <a id="page-129"></a>
 
-### 获取日程详情
+### 获取日程详情【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/schedule/get_schedule.html
+
+注意
+
+该接口已下线（官方变更记录 20261223），以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -5437,9 +5785,13 @@ GET /channels/123455/schedules/112233
 
 <a id="page-130"></a>
 
-### 获取频道日程列表
+### 获取频道日程列表【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/schedule/get_schedules.html
+
+注意
+
+该接口已下线（官方变更记录 20261223），以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -5541,9 +5893,13 @@ application/json
 
 <a id="page-132"></a>
 
-### 修改日程
+### 修改日程【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/schedule/patch_schedule.html
+
+注意
+
+该接口已下线（官方变更记录 20261223），以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -5617,9 +5973,13 @@ application/json
 
 <a id="page-131"></a>
 
-### 创建日程
+### 创建日程【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/content/schedule/post_schedule.html
+
+注意
+
+该接口已下线（官方变更记录 20261223），以下接口说明仅作历史资料保留，不再适用于当前的接入与调用。
 
 #### 接口
 
@@ -8107,6 +8467,7 @@ application/json
 ##### QQ群/群信息
 
 * [GET /v2/groups/{group_openid}/info](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_info.get.html) — 获取群基本信息
+* [GET /v2/groups/{group_openid}/announces](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_announces.get.html) — 查询群公告列表
 * [GET /v2/groups/{group_openid}/bot_state](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_bot_state.get.html) — 获取机器人群内状态
 
 ##### QQ群/群成员
@@ -8164,12 +8525,15 @@ application/json
 
 * [GROUP_ADD_ROBOT](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_add_robot.html) — 机器人加入群聊
 * [GROUP_DEL_ROBOT](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_del_robot.html) — 机器人退出群聊
+* [GROUP_BOT_PROACTIVE_MSG_CHANGE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_proactive_msg_change.html) — 机器人主动消息开关变更
+* [GROUP_BOT_RECV_SCOPE_CHANGE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_recv_scope_change.html) — 机器人接收消息范围变更
+* [GROUP_BOT_PERMISSION_CHANGE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_permission_change.html) — 机器人管理员权限变更
 * [GROUP_JOIN_REQUEST](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_join_request.html) — 用户申请加群事件
 
 ##### QQ群/消息接收开关
 
-* [GROUP_MSG_RECEIVE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_receive.html) — 群聊消息接收开启
-* [GROUP_MSG_REJECT](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_reject.html) — 群聊消息接收关闭
+* [GROUP_MSG_RECEIVE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_receive.html) — 群聊消息接收开启【已下线】
+* [GROUP_MSG_REJECT](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_reject.html) — 群聊消息接收关闭【已下线】
 
 ##### 消息/群聊消息
 
@@ -8180,6 +8544,7 @@ application/json
 
 * [GROUP_MEMBER_ADD](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_add.html) — 群成员加入
 * [GROUP_MEMBER_REMOVE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_remove.html) — 群成员退出
+* [GROUP_MEMBER_ROLE_CHANGE](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_role_change.html) — 群成员角色变更
 
 ##### QQ频道/频道管理
 
@@ -9428,7 +9793,7 @@ POST /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/batch_remove_members
 | --- | --- |
 | HTTP URL | /v2/groups/{group_openid}/bot_state |
 | HTTP Method | GET |
-| 接口频率限制 | 30 QPM |
+| 接口频率限制 | 30 QPS |
 
 #### 路径参数
 
@@ -9455,6 +9820,14 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/bot_state
 | allow_proactive_msg | boolean | 是否接收主动推送。true: 接受主动推送 |
 | recv_msg_setting | string | 接受消息的类型：群内接收消息的设置：all、only_mention、mention_and_context |
 | member_role | string | 群成员角色 member-普通成员，owner-群主，admin-管理员 |
+| admin_permissions | []BotPermissionItem | 机器人管理员权限项及群主授权状态 |
+
+**BotPermissionItem**
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| permission | string | 权限项：remove_member / recall_others_message / at_all_members |
+| group_authorized | boolean | 群主是否授权机器人使用该项 |
 
 #### 响应示例
 
@@ -9466,7 +9839,21 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/bot_state
   "joined_at": "2025-06-15T14:30:00+08:00",
   "allow_proactive_msg": false,
   "recv_msg_setting": "only_mention",
-  "member_role": "member
+  "member_role": "admin",
+  "admin_permissions": [
+    {
+      "permission": "remove_member",
+      "group_authorized": true
+    },
+    {
+      "permission": "recall_others_message",
+      "group_authorized": true
+    },
+    {
+      "permission": "at_all_members",
+      "group_authorized": false
+    }
+  ]
 }
 ```
 
@@ -9627,7 +10014,7 @@ POST /v2/groups/B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5/files
 | --- | --- |
 | HTTP URL | /v2/groups/{group_openid}/info |
 | HTTP Method | GET |
-| 接口频率限制 | 30 QPM |
+| 接口频率限制 | 30 QPS |
 
 #### 路径参数
 
@@ -9656,6 +10043,8 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/info
 | group_tags | []string | 群标签列表 |
 | group_member_num | integer | 群成员人数 |
 | union_group_openid | string | 跨应用关联群openid，当绑定了3方应用时有效 |
+| owner_openid | string | 群主 openid |
+| owner_union_openid | string | 群主在应用/开放平台下的统一标识（如有） |
 
 #### 响应示例
 
@@ -9672,7 +10061,110 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/info
     "文学",
     "成长"
   ],
-  "group_member_num": 256
+  "group_member_num": 256,
+  "owner_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+  "owner_union_openid": "U_9F3A7C21B4D5E6F7A8B9C0D1E2F3A4B5"
+}
+```
+
+##### 错误码
+
+| 错误码 | 描述 | 排查建议 |
+| --- | --- | --- |
+| 11253 | 应用无接口访问权限 | 该接口仅白名单机器人可用，请联系平台运营申请权限 |
+
+<a id="page-195"></a>
+
+### 查询群公告列表
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_announces.get.html
+
+分页查询群公告列表。
+
+#### 请求
+
+##### 基础信息
+
+| 字段 | 值 |
+| --- | --- |
+| HTTP URL | /v2/groups/{group_openid}/announces |
+| HTTP Method | GET |
+| 接口频率限制 | 30 QPS |
+
+#### 路径参数
+
+| 名称 | 类型 | 必填 | 描述 |
+| --- | --- | --- | --- |
+| group_openid | string | 是 | 群OpenID |
+
+#### 请求体
+
+| 名称 | 类型 | 必填 | 描述 |
+| --- | --- | --- | --- |
+| cursor | string | 否 | 分页游标，首页传空 |
+| limit | integer | 否 | 单页数量，默认 10，最大 50 |
+
+##### 请求示例
+
+**查询群公告列表**
+
+```text
+GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/announces?cursor=&limit=10
+```
+
+#### 响应
+
+##### 响应体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| announces | []GroupAnnouncement | 公告与入群须知合并列表，按时间倒序；入群须知仅在首页出现且排在最前 |
+| next_cursor | string | 下一页游标，空表示没有更多 |
+
+**GroupAnnouncement**
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| content | string | 内容 |
+| publish_time | string | 发布时间（RFC3339 格式） |
+| pinned | boolean | 是否置顶（入群须知恒为 false） |
+| publisher_openid | string | 发布人 openid |
+| publisher_name | string | 发布人昵称 |
+| read_count | integer | 已读人数（入群须知恒为 0） |
+| images | []string | 图片 URL 列表 |
+| type | string | 类型：announcement-公告 / instruction-入群须知 |
+
+#### 响应示例
+
+**查询群公告列表**
+
+```json
+{
+  "announces": [
+    {
+      "content": "入群须知测试",
+      "publish_time": "2026-12-03T16:20:34+08:00",
+      "pinned": false,
+      "publisher_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+      "publisher_name": "abcdef",
+      "read_count": 0,
+      "images": [],
+      "type": "instruction"
+    },
+    {
+      "content": "公告测试",
+      "publish_time": "2026-12-03T16:31:08+08:00",
+      "pinned": true,
+      "publisher_openid": "B5D2C8A1E4F6A2C8D0E2F4A6B8C0D2E4",
+      "publisher_name": "xxx",
+      "read_count": 2,
+      "images": [
+        "https://gdynamic.qpic.cn/gdynamic/fPbP01GTfeHw2iaJTNckH61SxZ3wMHCSKERzS5LjGRGw/628"
+      ],
+      "type": "announcement"
+    }
+  ],
+  "next_cursor": ""
 }
 ```
 
@@ -10111,6 +10603,8 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/members/7A3B9C1D5E2F4A6B8C0D1E3F
 
 | 错误码 | 描述 | 排查建议 |
 | --- | --- | --- |
+| 40103002 | 请求错误 | 检查请求 |
+| 40011028 | 请求的资源不存在(用户/群已注销) | 群已经解散 |
 | 11253 | 应用无接口访问权限 | 该接口仅白名单机器人可用，请联系平台运营申请权限 |
 
 <a id="page-25"></a>
@@ -10152,7 +10646,7 @@ GET /v2/groups/3E5D8A1F7B2C9E4D6A0F1B3C5D7E9F2A/members/7A3B9C1D5E2F4A6B8C0D1E3F
 | markdown | MessageMarkdown | 否 | Markdown 消息。msg_type=2 时必填 注意: 填写此字段后 content/ark 必须全为空 |
 | keyboard | Keyboard | 否 | 内嵌键盘。短形式只传 id，长形式传 content.rows |
 | msg_id | string | 否 | 被动回复的消息 ID。从 GROUP_AT_MESSAGE_CREATE 等事件的 d.id 获取，60 分钟内有效。也可用于单聊消息接口私聊回复群消息发送者（需好友关系，与群内回复共用次数上限） |
-| event_id | string | 否 | 被动回复的事件 ID。从事件最外层的id获取。与 msg_id 二选一，支持事件："INTERACTION_CREATE"、"GROUP_ADD_ROBOT"、"GROUP_MSG_RECEIVE" |
+| event_id | string | 否 | 被动回复的事件 ID。从事件最外层的id获取。与 msg_id 二选一，支持事件："INTERACTION_CREATE"、"GROUP_ADD_ROBOT"、"GROUP_BOT_RECV_SCOPE_CHANGE" |
 | msg_seq | integer | 否 | 回复消息的序号，与 msg_id 联合使用，避免相同消息 id 回复重复发送，不填默认是 1。相同的 msg_id + msg_seq 重复发送会失败。 |
 | media | MediaInfo | 否 | 富媒体消息。msg_type=7 时填写，file_info 来自 /v2/groups/{group_openid}/files |
 | message_reference | MessageReference | 否 | 引用回复。填写后以引用形式展示，关联上下文 |
@@ -10474,6 +10968,8 @@ DELETE /v2/groups/B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5/messages/0123456789ABCDEF0123
 | 40061001 | 请求参数无效 | 请检查请求参数格式 |
 | 40062003 | 无操作权限 | 请检查机器人是否有操作权限，机器人是否为群管理员或者发消息的用户是否为普通用户 |
 | 40064004 | 已超出消息撤回时限 | 消息发送超过2分钟后不可撤回 |
+| 40064009 | 操作失败，消息已被其他成员撤回 | 操作失败，消息已被其他成员撤回 |
+| 40064010 | 操作失败，消息已被本机器人撤回，无法重复操作 | 机器人已经撤回过消息，重复撤回 |
 | 50065001 | 消息撤回失败，请稍后重试 | 请稍后重试 |
 
 <a id="page-27"></a>
@@ -12206,6 +12702,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/files
 | is_wakeup | boolean | 否 | 指明发送消息为互动召回消息，与 msg_id，event_id 互斥使用 |
 | card | MessageCard | 否 | msg_type=8时必须填写 |
 | input_notify | InputNotify | 否 | 输入中状态，msg_type=6时使用 |
+| suggest_prompt | []SuggestPrompt | 否 | 自动建议结构 可使用消息类型：文本，md 一个消息最多3个自动建议，每条建议最多为20个汉字，不能为空。 |
 
 **MessageMarkdown**
 
@@ -12308,6 +12805,12 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/files
 | input_type | integer | 否 | 填1 |
 | input_second | integer | 否 | 状态持续时间，最长60s |
 
+**SuggestPrompt**
+
+| 名称 | 类型 | 必填 | 描述 |
+| --- | --- | --- | --- |
+| text | string | 否 | 建议文本，点击后直接作为用户消息发送 |
+
 ##### 请求示例
 
 **文本消息 (msg_type=0)**
@@ -12385,6 +12888,36 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/messages
   },
   "msg_id": "ROBOT1.0_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "msg_seq": 1
+}
+```
+
+**文本消息带自动建议**
+
+```text
+{
+  "msg_type": 0,
+  "content": "suggest_prompt 示例：这条消息带 3 条自动建议",
+  "suggest_prompt": [
+    { "text": "今天适合做点什么？" },
+    { "text": "讲个冷笑话" },
+    { "text": "推荐一部电影" }
+  ]
+}
+```
+
+**Markdown消息带自动建议**
+
+```text
+{
+  "msg_type": 2,
+  "markdown": {
+    "content": "## suggest_prompt 示例\n\n这是一条 **Markdown** 消息，下面三条建议来自 `suggest_prompt`。"
+  },
+  "suggest_prompt": [
+    { "text": "把这段总结成三点" },
+    { "text": "换一种更正式的语气" },
+    { "text": "再补充一个例子" }
+  ]
 }
 ```
 
@@ -12556,7 +13089,7 @@ DELETE /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/messages/0123456789ABCDEF01234
 | 名称 | 类型 | 必填 | 描述 |
 | --- | --- | --- | --- |
 | input_mode | string | 否 | 输入模式。 append（默认）：ContentRaw 拼接到 Pending。 replace：ContentRaw 为当前全量正文，须以上游已下发前缀 SentContent 开头；合并后 Pending 仅存未下发后缀。 |
-| input_state | integer | 否 | 输入状态。1=生成中，10=生成结束 |
+| input_state | integer | 否 | 输入状态。1=生成中，10=生成结束 11=自动建议生成中,20=消息发送完成 注意:如果需要发送自动建议,则发送完正文后,不能发送状态10. |
 | index | integer | 否 | 分片序号，从0递增 |
 | content_type | string | 否 | 内容格式类型 text: 文本消息 markdown：MarkDown消息 |
 | content_raw | string | 否 | Markdown 格式的文本内容 |
@@ -12565,6 +13098,13 @@ DELETE /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/messages/0123456789ABCDEF01234
 | stream_msg_id | string | 否 | 流式消息ID。第一条由服务端生成并返回，后续分片需携带上一分片返回的 id |
 | msg_seq | integer | 否 | 消息序号，用于去重 |
 | is_wakeup | boolean | 否 | 是否为召回消息。true 时不校验 msg_id/event_id 有效期 |
+| suggest_prompt | []SuggestPrompt | 否 | 自动建议结构 一个消息最多3个自动建议，每条建议最多为20个汉字，不能为空。 注意:只有在状态为20的消息中携带此字段. |
+
+**SuggestPrompt**
+
+| 名称 | 类型 | 必填 | 描述 |
+| --- | --- | --- | --- |
+| text | string | 否 | 建议文本，点击后直接作为用户消息发送 |
 
 ##### 请求示例
 
@@ -12612,6 +13152,30 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
   "msg_id": "ROBOT1.0_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "stream_msg_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "msg_seq": 1
+}
+```
+
+**带自动建议的流式消息**
+
+```text
+{"input_mode":"append","input_state":1,"index":0,"content_type":"markdown","content_raw":"流式被动回复：正文第1片。","msg_id":"ROBOT1.0_tDO0AVoWi49oDfq3wQuJvbmjxXuoFxsC3mISq3xOQDmS0cm04hBogVPmBFVgHnShFnWthU1aMjxM6Mek2oD.arK7vOIcYRDE9IfsMXwqNnE!","msg_seq":1}
+
+{"input_mode":"append","input_state":1,"index":1,"content_type":"markdown","content_raw":"正文第2片，正文结束。","msg_id":"ROBOT1.0_tDO0AVoWi49oDfq3wQuJvbmjxXuoFxsC3mISq3xOQDmS0cm04hBogVPmBFVgHnShFnWthU1aMjxM6Mek2oD.arK7vOIcYRDE9IfsMXwqNnE!","msg_seq":2,"stream_msg_id":"736a3676-867d-484b-bfc3-f32e2c5e8bca"}
+
+{
+  "input_mode":"append",
+  "input_state":20,
+  "index":2,
+  "content_type":"markdown",
+  "content_raw":"",
+  "msg_id":"ROBOT1.0_tDO0AVoWi49oDfq3wQuJvbmjxXuoFxsC3mISq3xOQDmS0cm04hBogVPmBFVgHnShFnWthU1aMjxM6Mek2oD.arK7vOIcYRDE9IfsMXwqNnE!",
+  "msg_seq":3,
+  "stream_msg_id":"736a3676-867d-484b-bfc3-f32e2c5e8bca",
+  "suggest_prompt":[
+    {"text":"继续展开讲讲"},
+    {"text":"换成更短的版本"},
+    {"text":"这段能用在哪些场景？"}
+  ]
 }
 ```
 
@@ -13776,11 +14340,13 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 
 <a id="page-66"></a>
 
-### 群聊消息接收开启
+### 群聊消息接收开启【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_receive.html
 
 群管理员在机器人资料页操作开启通知时触发。
+
+该事件已下线，已合并至 [机器人接收消息范围变更](#page-197)（`GROUP_BOT_RECV_SCOPE_CHANGE`）事件。
 
 #### 事件
 
@@ -13811,11 +14377,13 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 
 <a id="page-64"></a>
 
-### 群聊消息接收关闭
+### 群聊消息接收关闭【已下线】
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_reject.html
 
 群管理员在机器人资料页操作关闭通知时触发。
+
+该事件已下线，已合并至 [机器人接收消息范围变更](#page-197)（`GROUP_BOT_RECV_SCOPE_CHANGE`）事件。
 
 #### 事件
 
@@ -14181,6 +14749,202 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 }
 ```
 
+<a id="page-196"></a>
+
+### 机器人主动消息开关变更
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_proactive_msg_change.html
+
+群主或管理员开启或关闭机器人主动消息能力时触发。
+
+#### 事件
+
+| 字段 | 值 |
+| --- | --- |
+| 事件名 | GROUP_BOT_PROACTIVE_MSG_CHANGE |
+| Intent | GROUP_AND_C2C_EVENT (1&lt;&lt;25) |
+
+##### 事件体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| timestamp | integer | 事件时间戳（秒） |
+| group_openid | string | 群 openid |
+| bot_openid | string | 机器人 openid |
+| op_member_openid | string | 操作者 openid |
+| allow_proactive_msg | boolean | 变更后是否允许主动消息 |
+| previous_allow_proactive_msg | boolean | 变更前是否允许主动消息 |
+
+#### 事件示例
+
+**机器人主动消息开关变更**
+
+```json
+{
+  "timestamp": 1796119332,
+  "group_openid": "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5",
+  "bot_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+  "op_member_openid": "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2",
+  "allow_proactive_msg": false,
+  "previous_allow_proactive_msg": true
+}
+```
+
+<a id="page-197"></a>
+
+### 机器人接收消息范围变更
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_recv_scope_change.html
+
+机器人的消息接收范围发生变化时触发。
+
+#### 事件
+
+| 字段 | 值 |
+| --- | --- |
+| 事件名 | GROUP_BOT_RECV_SCOPE_CHANGE |
+| Intent | GROUP_AND_C2C_EVENT (1&lt;&lt;25) |
+
+##### 事件体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| timestamp | integer | 事件时间戳（Unix 秒） |
+| group_openid | string | 群 OpenID |
+| bot_openid | string | 机器人 OpenID |
+| op_member_openid | string | 操作者 OpenID |
+| recv_msg_setting | string | 变更后：all / only_mention / mention_and_context |
+| previous_recv_msg_setting | string | 变更前 |
+
+#### 事件示例
+
+**机器人接收消息范围变更**
+
+```json
+{
+  "timestamp": 1796119332,
+  "group_openid": "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5",
+  "bot_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+  "op_member_openid": "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2",
+  "recv_msg_setting": "all",
+  "previous_recv_msg_setting": "only_mention"
+}
+```
+
+<a id="page-198"></a>
+
+### 机器人管理员权限变更
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_bot_permission_change.html
+
+群管理修改机器人的管理员权限项时触发，一次操作修改的多项权限在同一事件内下发。
+
+#### 事件
+
+| 字段 | 值 |
+| --- | --- |
+| 事件名 | GROUP_BOT_PERMISSION_CHANGE |
+| Intent | GROUP_AND_C2C_EVENT (1&lt;&lt;25) |
+
+##### 事件体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| timestamp | integer | 事件时间戳（Unix 秒） |
+| group_openid | string | 群 OpenID |
+| bot_openid | string | 机器人 OpenID |
+| op_member_openid | string | 操作者 OpenID |
+| changes | []BotPermissionChangeItem | 本次变更的权限项 |
+
+**BotPermissionChangeItem**
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| permission | string | remove_member / recall_others_message / at_all_members（与查询接口 permission 同一套） |
+| enabled | boolean | 变更后是否开启 |
+
+#### 事件示例
+
+**机器人管理员权限变更**
+
+```json
+{
+  "timestamp": 1796119332,
+  "group_openid": "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5",
+  "bot_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+  "op_member_openid": "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2",
+  "changes": [
+    {
+      "permission": "recall_others_message",
+      "enabled": true
+    }
+  ]
+}
+```
+
+<a id="page-199"></a>
+
+### 群成员角色变更
+
+> 原文：https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_role_change.html
+
+机器人在群内的角色发生变化（被设为管理员或取消管理员）时触发；被设为管理员时携带当前管理员权限快照。
+
+#### 事件
+
+| 字段 | 值 |
+| --- | --- |
+| 事件名 | GROUP_MEMBER_ROLE_CHANGE |
+| Intent | GROUP_AND_C2C_EVENT (1&lt;&lt;25) |
+
+##### 事件体
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| timestamp | integer | 事件时间戳（Unix 秒） |
+| group_openid | string | 群 OpenID |
+| member_openid | string | 被变更成员的 openid |
+| op_member_openid | string | 操作者 openid |
+| member_role | string | 变更后角色：member / admin / owner |
+| previous_member_role | string | 变更前角色 |
+| admin_permissions | []BotPermissionItem | 当前管理员权限快照（查询失败时为空） |
+
+**BotPermissionItem**
+
+| 名称 | 类型 | 描述 |
+| --- | --- | --- |
+| permission | string | 权限项：remove_member / recall_others_message / at_all_members |
+| group_authorized | boolean | 群主是否授权机器人使用该项 |
+
+#### 事件示例
+
+**群成员角色变更**
+
+```json
+{
+  "timestamp": 1796119332,
+  "group_openid": "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5",
+  "member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+  "op_member_openid": "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2",
+  "member_role": "admin",
+  "previous_member_role": "member",
+  "admin_permissions": [
+    {
+      "permission": "remove_member",
+      "group_authorized": true
+    },
+    {
+      "permission": "recall_others_message",
+      "group_authorized": true
+    },
+    {
+      "permission": "at_all_members",
+      "group_authorized": false
+    }
+  ]
+}
+```
+
 <a id="sec-10"></a>
 
 ## 十一、错误码与排错
@@ -14284,6 +15048,48 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 ### 变更记录
 
 > 原文：https://bot.q.qq.com/wiki/develop/api-v2/changelog.html
+
+#### 20261225
+
+##### 优化
+
+* **错误码描述**：优化错误码描述（公共错误码 11253 ErrorCheckAppPrivilegeNotPass 描述更新为「应用无接口访问权限」）。
+
+#### 20261223
+
+##### 下线
+
+* **频道日程相关接口**：下线频道日程相关接口（获取日程列表、获取日程详情、创建日程、修改日程、删除日程）。
+
+#### 20261218
+
+##### 新增
+
+* **自动建议（`suggest_prompt`）**：单聊消息（`POST /v2/users/{user_openid}/messages`）的文本、Markdown 消息，以及发送流式消息（`POST /v2/users/{user_openid}/stream_messages`）支持携带自动建议，单条消息最多 3 条、每条建议最多 20 个汉字。
+* **API 调用指南**：新增「错误处理与重试策略」，说明可重试错误的退避与凭证刷新方式、不可重试错误的处理原则，并补充重点错误场景处理说明与异常调用处罚策略。
+
+##### 下线
+
+* **群聊消息接收开关事件**：`GROUP_MSG_RECEIVE`（群聊消息接收开启）、`GROUP_MSG_REJECT`（群聊消息接收关闭）两个事件已下线，合并至 `GROUP_BOT_RECV_SCOPE_CHANGE`（机器人接收消息范围变更）事件。发送群聊消息接口的 `event_id` 支持事件同步调整为 `GROUP_BOT_RECV_SCOPE_CHANGE`。
+* **频道公告接口**：创建频道公告（`POST /guilds/{guild_id}/announces`）、删除频道公告（`DELETE /guilds/{guild_id}/announces/{message_id}`）两个接口此前已下线，本次仅补充文档中的下线标注与说明，不涉及接口变更。
+
+#### 20261211
+
+##### 新增
+
+* **查询群公告列表（`GET /v2/groups/{group_openid}/announces`）**：新增查询群公告列表接口，返回公告与入群须知，支持游标分页。
+* **群机器人状态与权限事件**：新增 `GROUP_BOT_PROACTIVE_MSG_CHANGE`（机器人主动消息开关变更）、`GROUP_BOT_RECV_SCOPE_CHANGE`（机器人接收消息范围变更）、`GROUP_MEMBER_ROLE_CHANGE`（群成员角色变更）、`GROUP_BOT_PERMISSION_CHANGE`（机器人管理员权限变更）4 类事件。
+
+##### 优化
+
+* **获取群基本信息（`GET /v2/groups/{group_openid}/info`）**：响应新增 `owner_openid`（群主 openid）、`owner_union_openid`（群主在应用/开放平台下的统一标识（如有））；接口限频由 30 次/分钟调整为 30 次/秒（按 appid 维度）。
+* **获取机器人群内状态（`GET /v2/groups/{group_openid}/bot_state`）**：响应新增 `admin_permissions`，返回机器人管理员权限项及群主授权状态，固定 3 项（`remove_member` / `recall_others_message` / `at_all_members`）。
+
+#### 20261127
+
+##### 优化
+
+* **群消息撤回**：支持通过错误码区分消息已撤回与被其他成员撤回的场景。
 
 #### 20261117
 
@@ -14636,7 +15442,7 @@ POST /v2/users/A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4/stream_messages
 | 11282 | ErrorCheckAdminNotPass 检查是否是管理员未通过，该接口需要管理员权限，但是用户在添加机器人的时候并未授予该权限，属于逻辑错误，可以提示用户进行授权 |
 | 11251 | ErrorWrongAppid 参数中的 appid 错误，开发者填的 token 错误，appid 无法识别 |
 | 11252 | ErrorCheckAppPrivilegeFailed 检查应用权限失败，系统错误，一般重试一次会好，最多只能重试一次 |
-| 11253 | ErrorCheckAppPrivilegeNotPass 检查应用权限不通过，该机器人应用未获得调用该接口的权限，需要向平台申请 |
+| 11253 | ErrorCheckAppPrivilegeNotPass 应用无接口访问权限 |
 | 11254 | ErrorInterfaceForbidden 应用接口被封禁，该机器人虽然获得了该接口权限，但是被封禁了。 |
 | 11261 | ErrorWrongAppid 参数中缺少 appid，同 11251 |
 | 11262 | ErrorCheckRobot 当前接口不支持使用机器人 Bot Token 调用 |

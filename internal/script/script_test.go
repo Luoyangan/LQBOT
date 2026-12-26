@@ -1,6 +1,7 @@
 package script
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -113,5 +114,62 @@ func TestRunErrors(t *testing.T) {
 	// 超时上限
 	if _, err := Run("lua", `while true do end`, nil, time.Hour); err == nil {
 		t.Fatal("超上限应被钳制为 MaxTimeout 并超时")
+	}
+}
+
+// TestHostFuncLua 宿主函数在 Lua 中可调用，错误以脚本异常抛回且可被 pcall 捕获。
+func TestHostFuncLua(t *testing.T) {
+	var got []any
+	host := map[string]HostFunc{
+		"shout": func(args ...any) (any, error) {
+			got = args
+			return ArgString(args, 0) + "!", nil
+		},
+		"boom": func(args ...any) (any, error) {
+			return nil, fmt.Errorf("宿主失败")
+		},
+	}
+	out, err := RunWithHost("lua", `
+		env.msg = shout(env.name, 2)
+		local ok = pcall(boom)
+		env.caught = not ok
+	`, map[string]any{"name": "lqbot"}, 0, host)
+	if err != nil {
+		t.Fatalf("RunWithHost: %v", err)
+	}
+	if out["msg"] != "lqbot!" || out["caught"] != true {
+		t.Fatalf("宿主函数结果异常: %#v", out)
+	}
+	if len(got) != 2 || got[0] != "lqbot" || got[1] != float64(2) {
+		t.Fatalf("宿主函数入参异常: %#v", got)
+	}
+}
+
+// TestHostFuncJS 宿主函数在 JS 中可调用，错误以 JS 异常抛回且可被 try-catch 捕获。
+func TestHostFuncJS(t *testing.T) {
+	host := map[string]HostFunc{
+		"sum": func(args ...any) (any, error) {
+			m := ArgMap(args, 0)
+			n, _ := m["n"].(int64)
+			if f, ok := m["n"].(float64); ok {
+				n = int64(f)
+			}
+			return n + 1, nil
+		},
+		"boom": func(args ...any) (any, error) {
+			return nil, fmt.Errorf("宿主失败")
+		},
+	}
+	out, err := RunWithHost("js", `
+		env.n = sum({ n: 41 });
+		let caught = false;
+		try { boom(); } catch (e) { caught = String(e).indexOf("宿主失败") >= 0; }
+		env.caught = caught;
+	`, nil, 0, host)
+	if err != nil {
+		t.Fatalf("RunWithHost: %v", err)
+	}
+	if out["n"] != int64(42) || out["caught"] != true {
+		t.Fatalf("宿主函数结果异常: %#v", out)
 	}
 }
